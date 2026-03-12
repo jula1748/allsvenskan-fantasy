@@ -1,22 +1,32 @@
 import { useState, useEffect } from "react";
 import { api, type FixtureGrid as FixtureGridData, type TeamRow } from "../api/client";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 
-const DIFFICULTY_COLORS = {
-  easy: { bg: "#1a7f4b", text: "#fff" },
-  medium: { bg: "#e0a800", text: "#000" },
-  hard: { bg: "#c0392b", text: "#fff" },
+const DIFFICULTY_COLORS: Record<number, { bg: string; text: string }> = {
+  1: { bg: "#1a7f4b", text: "#fff" },
+  2: { bg: "#5a9e2f", text: "#fff" },
+  3: { bg: "#e0a800", text: "#000" },
+  4: { bg: "#d96b00", text: "#fff" },
+  5: { bg: "#c0392b", text: "#fff" },
 };
 
 function DifficultyCell({
   opponent,
   isHome,
   difficulty,
+  highScoring,
+  cleanSheetLikely,
 }: {
   opponent: string | null;
   isHome: boolean | null;
-  difficulty: "easy" | "medium" | "hard" | null;
+  difficulty: number | null;
+  highScoring: boolean;
+  cleanSheetLikely: boolean;
 }) {
-  if (!opponent) return <td style={{ background: "#1e1e1e", color: "#555" }}>—</td>;
+  if (!opponent) return <td className="bg-muted/20 text-muted-foreground text-center">—</td>;
   const colors = difficulty ? DIFFICULTY_COLORS[difficulty] : { bg: "#333", text: "#aaa" };
   return (
     <td
@@ -33,6 +43,8 @@ function DifficultyCell({
     >
       {isHome ? "" : "@"}
       {opponent}
+      {highScoring && <span style={{ marginLeft: 2 }}>⚽</span>}
+      {cleanSheetLikely && <span style={{ marginLeft: 2 }}>🛡</span>}
     </td>
   );
 }
@@ -70,7 +82,7 @@ export function FixtureGrid() {
     if (sortBy === col) setSortAsc((a) => !a);
     else {
       setSortBy(col);
-      setSortAsc(col === "avg_difficulty"); // ascending difficulty = easier first
+      setSortAsc(col === "avg_difficulty");
     }
   }
 
@@ -96,7 +108,7 @@ export function FixtureGrid() {
   const SortHeader = ({ col, label }: { col: SortBy; label: string }) => (
     <th
       onClick={() => toggleSort(col)}
-      style={{ cursor: "pointer", userSelect: "none", whiteSpace: "nowrap" }}
+      className="px-2 py-1.5 text-left bg-muted/50 text-muted-foreground font-semibold cursor-pointer select-none whitespace-nowrap"
     >
       {label} {sortBy === col ? (sortAsc ? "▲" : "▼") : ""}
     </th>
@@ -104,49 +116,57 @@ export function FixtureGrid() {
 
   return (
     <div>
-      <h2 style={{ marginBottom: 12 }}>Fixture Difficulty Grid</h2>
+      <h2 className="text-lg font-semibold mb-3">Fixture Difficulty Grid</h2>
 
-      <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 16, flexWrap: "wrap" }}>
-        <label>
-          GW from{" "}
-          <input
+      <div className="flex flex-wrap gap-3 items-center mb-4">
+        <div className="flex items-center gap-1.5">
+          <Label htmlFor="gw-from" className="text-sm">GW from</Label>
+          <Input
+            id="gw-from"
             type="number"
             value={gwFrom}
             onChange={(e) => setGwFrom(e.target.value)}
-            style={{ width: 56, padding: "2px 4px" }}
+            className="w-16 h-8 text-sm"
           />
-        </label>
-        <label>
-          to{" "}
-          <input
+        </div>
+        <div className="flex items-center gap-1.5">
+          <Label htmlFor="gw-to" className="text-sm">to</Label>
+          <Input
+            id="gw-to"
             type="number"
             value={gwTo}
             onChange={(e) => setGwTo(e.target.value)}
-            style={{ width: 56, padding: "2px 4px" }}
+            className="w-16 h-8 text-sm"
           />
-        </label>
-        <button onClick={handleFilter}>Apply</button>
-        <button onClick={() => { setGwFrom(""); setGwTo(""); load(); }}>Reset</button>
+        </div>
+        <Button size="sm" onClick={handleFilter}>Apply</Button>
+        <Button size="sm" variant="outline" onClick={() => { setGwFrom(""); setGwTo(""); load(); }}>Reset</Button>
 
-        <span style={{ marginLeft: 16, color: "#888", fontSize: "0.85rem" }}>
-          <span style={{ background: DIFFICULTY_COLORS.easy.bg, color: DIFFICULTY_COLORS.easy.text, padding: "2px 6px", borderRadius: 3, marginRight: 4 }}>Easy</span>
-          <span style={{ background: DIFFICULTY_COLORS.medium.bg, color: DIFFICULTY_COLORS.medium.text, padding: "2px 6px", borderRadius: 3, marginRight: 4 }}>Medium</span>
-          <span style={{ background: DIFFICULTY_COLORS.hard.bg, color: DIFFICULTY_COLORS.hard.text, padding: "2px 6px", borderRadius: 3 }}>Hard</span>
-        </span>
+        <div className="ml-4 flex gap-1.5 items-center">
+          {([1, 2, 3, 4, 5] as const).map((d) => (
+            <Badge
+              key={d}
+              style={{ background: DIFFICULTY_COLORS[d].bg, color: DIFFICULTY_COLORS[d].text }}
+            >
+              {d}
+            </Badge>
+          ))}
+          <span className="text-xs text-muted-foreground ml-1">1=easy 5=hard</span>
+        </div>
       </div>
 
-      {loading && <p>Loading...</p>}
-      {error && <p style={{ color: "#e74c3c" }}>Error: {error}</p>}
+      {loading && <p className="text-muted-foreground">Loading...</p>}
+      {error && <p className="text-destructive">Error: {error}</p>}
 
       {data && (
-        <div style={{ overflowX: "auto" }}>
-          <table style={{ borderCollapse: "collapse", fontSize: "0.875rem" }}>
+        <div className="overflow-x-auto">
+          <table className="border-collapse text-sm">
             <thead>
-              <tr style={{ background: "#2a2a2a" }}>
+              <tr>
                 <SortHeader col="position" label="Pos" />
                 <SortHeader col="name" label="Team" />
                 {data.gameweeks.map((gw) => (
-                  <th key={gw.id} style={{ padding: "4px 6px", minWidth: 54, textAlign: "center" }}>
+                  <th key={gw.id} className="px-1.5 py-1.5 min-w-[54px] text-center bg-muted/50 text-muted-foreground font-semibold">
                     {gw.name}
                   </th>
                 ))}
@@ -155,11 +175,11 @@ export function FixtureGrid() {
             </thead>
             <tbody>
               {sortedTeams(data.teams).map((team) => (
-                <tr key={team.team_id} style={{ borderBottom: "1px solid #333" }}>
-                  <td style={{ padding: "4px 8px", color: "#aaa", textAlign: "center" }}>
+                <tr key={team.team_id} className="border-b border-border">
+                  <td className="px-2 py-1 text-muted-foreground text-center">
                     {team.league_position ?? "—"}
                   </td>
-                  <td style={{ padding: "4px 8px", whiteSpace: "nowrap", fontWeight: 600 }}>
+                  <td className="px-2 py-1 whitespace-nowrap font-semibold">
                     {team.team_name}
                   </td>
                   {team.fixtures.map((fix) => (
@@ -168,9 +188,11 @@ export function FixtureGrid() {
                       opponent={fix.opponent}
                       isHome={fix.is_home}
                       difficulty={fix.difficulty}
+                      highScoring={fix.high_scoring}
+                      cleanSheetLikely={fix.clean_sheet_likely}
                     />
                   ))}
-                  <td style={{ padding: "4px 8px", textAlign: "center", color: "#ccc" }}>
+                  <td className="px-2 py-1 text-center text-muted-foreground">
                     {team.avg_difficulty ?? "—"}
                   </td>
                 </tr>

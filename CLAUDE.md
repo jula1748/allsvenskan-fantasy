@@ -23,7 +23,35 @@ A local web app for planning Allsvenskan Fantasy transfers. Two core features:
 | Backend | Python + FastAPI |
 | Database | SQLite via SQLAlchemy |
 | Frontend | React + Vite (TypeScript) |
+| UI components | shadcn/ui |
+| Styling | Tailwind CSS v4 |
 | Data | fotbollsfansen.se API (to be confirmed in Phase 0) |
+
+## Frontend Design Guidelines
+
+**Always use shadcn/ui components.** Never write bare `<button>`, `<input>`, `<select>`, or `<textarea>` elements — use the shadcn equivalents instead.
+
+| Need | Use |
+|---|---|
+| Button | `<Button>` from `@/components/ui/button` |
+| Text input | `<Input>` from `@/components/ui/input` |
+| Dropdown / select | `<Select>` + `<SelectTrigger>` etc. from `@/components/ui/select` |
+| Multi-line text | `<Textarea>` from `@/components/ui/textarea` |
+| Toggle / checkbox | `<Switch>` from `@/components/ui/switch` |
+| Form labels | `<Label>` from `@/components/ui/label` |
+| Status chips | `<Badge>` from `@/components/ui/badge` |
+| Content panels | `<Card>` / `<CardContent>` from `@/components/ui/card` |
+| Header navigation | `<Menubar>` / `<MenubarMenu>` / `<MenubarTrigger>` from `@/components/ui/menubar` |
+| Dropdown menu | `<DropdownMenu>` etc. from `@/components/ui/dropdown-menu` |
+
+**Adding new components:** Run `npx shadcn@latest add <name>` from the `frontend/` directory.
+
+**Styling rules:**
+- Use Tailwind utility classes for layout and spacing — not inline styles.
+- Exception: data-visualization colors (fixture difficulty green/yellow/red) stay as inline `style={{ background, color }}` so they are theme-independent.
+- Use `cn()` from `@/lib/utils` for conditional class composition.
+- Theme is dark by default, togglable via `useTheme` hook (`src/hooks/useTheme.ts`), persisted to localStorage.
+- CSS variables for colors live in `src/index.css` under `:root` (light) and `.dark`. Accent color `#7ec8e3` is mapped to `--primary`.
 
 ## Project Structure
 
@@ -91,6 +119,7 @@ Can refine later with form, home/away weighting.
 
 ## Decisions Log
 
+- 2026-03-11: Adopted shadcn/ui + Tailwind v4. All UI elements use shadcn components. Dark/light mode toggle persisted to localStorage.
 - 2026-03-09: Project initialized. Completed Phase 0-3.
   - API confirmed: `fantasy.allsvenskan.se/api/` (ISM platform, same as FPL)
   - API currently returns 503 "The game is being updated" (off-season). Run `seed.py` for dev data.

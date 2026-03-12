@@ -11,6 +11,7 @@ class Team(Base):
     short_name = Column(String)
     strength = Column(Integer, default=3)
     league_position = Column(Integer)  # updated manually or from standings
+    user_strength = Column(Integer, nullable=True)  # 1 (weakest) to 5 (strongest), user-set
 
     players = relationship("Player", back_populates="team")
     home_fixtures = relationship("Fixture", foreign_keys="Fixture.home_team_id", back_populates="home_team")
@@ -61,6 +62,10 @@ class Fixture(Base):
     finished = Column(Boolean, default=False)
     home_score = Column(Integer)
     away_score = Column(Integer)
+    home_difficulty_override = Column(Integer, nullable=True)  # 1-5, overrides algorithm
+    away_difficulty_override = Column(Integer, nullable=True)
+    high_scoring = Column(Boolean, default=False)
+    clean_sheet_likely = Column(Boolean, default=False)
 
     gameweek = relationship("Gameweek", back_populates="fixtures")
     home_team = relationship("Team", foreign_keys=[home_team_id], back_populates="home_fixtures")

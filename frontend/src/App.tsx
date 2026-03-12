@@ -1,42 +1,68 @@
 import { useState } from "react";
 import { FixtureGrid } from "./components/FixtureGrid";
 import { TransferPlanner } from "./components/TransferPlanner";
+import { TeamStrengths } from "./components/TeamStrengths";
+import { FixtureRatings } from "./components/FixtureRatings";
+import { Players } from "./components/Players";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+import { Menubar, MenubarMenu, MenubarTrigger } from "@/components/ui/menubar";
+import { useTheme } from "@/hooks/useTheme";
 
-type Tab = "fixtures" | "planner";
+type View = "fixtures" | "planner" | "players" | "team-strength" | "fixture-ratings";
+
+const NAV: { id: View; label: string }[] = [
+  { id: "fixtures", label: "Fixture Grid" },
+  { id: "planner", label: "Transfer Planner" },
+  { id: "players", label: "Players" },
+  { id: "team-strength", label: "Team Strength" },
+  { id: "fixture-ratings", label: "Fixture Ratings" },
+];
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>("fixtures");
+  const { theme, toggle } = useTheme();
+  const [view, setView] = useState<View>("fixtures");
 
   return (
-    <div style={{ fontFamily: "system-ui, sans-serif", background: "#121212", color: "#e0e0e0", minHeight: "100vh", padding: "0 0 48px" }}>
-      <header style={{ background: "#1a1a2e", padding: "12px 24px", display: "flex", alignItems: "center", gap: 24, marginBottom: 24 }}>
-        <h1 style={{ margin: 0, fontSize: "1.1rem", color: "#7ec8e3", letterSpacing: 1 }}>
+    <div className="bg-background text-foreground min-h-screen pb-12">
+      <header className="bg-card border-b border-border px-6 py-2 flex items-center gap-6 mb-6">
+        <h1 className="text-primary font-semibold tracking-wide text-base m-0 shrink-0">
           Allsvenskan Fantasy
         </h1>
-        <nav style={{ display: "flex", gap: 4 }}>
-          {(["fixtures", "planner"] as Tab[]).map((t) => (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              style={{
-                padding: "6px 16px",
-                background: tab === t ? "#2a4a6a" : "transparent",
-                border: tab === t ? "1px solid #7ec8e3" : "1px solid #444",
-                color: tab === t ? "#7ec8e3" : "#aaa",
-                borderRadius: 4,
-                cursor: "pointer",
-                fontSize: "0.9rem",
-              }}
-            >
-              {t === "fixtures" ? "Fixture Grid" : "Transfer Planner"}
-            </button>
+
+        <Menubar className="border-none shadow-none bg-transparent p-0 h-auto gap-1">
+          {NAV.map(({ id, label }) => (
+            <MenubarMenu key={id}>
+              <MenubarTrigger
+                onClick={() => setView(id)}
+                data-active={view === id}
+                className="cursor-pointer data-[active=true]:bg-accent data-[active=true]:text-accent-foreground"
+              >
+                {label}
+              </MenubarTrigger>
+            </MenubarMenu>
           ))}
-        </nav>
+        </Menubar>
+
+        <div className="flex-1" />
+        <div className="flex items-center gap-2">
+          <Switch
+            id="theme-toggle"
+            checked={theme === "light"}
+            onCheckedChange={toggle}
+          />
+          <Label htmlFor="theme-toggle" className="text-sm text-muted-foreground cursor-pointer">
+            {theme === "dark" ? "Dark" : "Light"}
+          </Label>
+        </div>
       </header>
 
-      <main style={{ padding: "0 24px" }}>
-        {tab === "fixtures" && <FixtureGrid />}
-        {tab === "planner" && <TransferPlanner />}
+      <main className="px-6 max-w-[1600px] mx-auto">
+        {view === "fixtures" && <FixtureGrid />}
+        {view === "planner" && <TransferPlanner />}
+        {view === "players" && <Players />}
+        {view === "team-strength" && <TeamStrengths />}
+        {view === "fixture-ratings" && <FixtureRatings />}
       </main>
     </div>
   );

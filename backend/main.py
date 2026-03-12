@@ -7,9 +7,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from sqlalchemy import or_
 from database import get_db, SessionLocal, engine
 from models import Base, Team, Player, Fixture, Gameweek, TransferPlan
-from planner import compute_squad_states, get_difficulty, get_fixture_for_team_gw
+from planner import compute_squad_states, get_difficulty_from_position, get_fixture_for_team_gw
 
 app = FastAPI(title="Allsvenskan Fantasy API")
 
@@ -36,8 +37,13 @@ POSITION_NAMES = {1: "GK", 2: "DEF", 3: "MID", 4: "FWD"}
 
 # ── Helpers ─────────────────────────────────────────────────────────────────
 
+def active_teams_query(db: Session):
+    """Teams that appear in at least one fixture (i.e. Allsvenskan teams)."""
+    active_ids = db.query(Fixture.home_team_id).union(db.query(Fixture.away_team_id))
+    return db.query(Team).filter(Team.id.in_(active_ids))
+
 def get_total_teams(db: Session) -> int:
-    return db.query(Team).count() or 16
+    return active_teams_query(db).count() or 16
 
 
 # ── Fixtures ─────────────────────────────────────────────────────────────────
@@ -58,8 +64,22 @@ def list_fixtures(gw_from: Optional[int] = None, gw_to: Optional[int] = None, db
     total_teams = get_total_teams(db)
     result = []
     for f in fixtures:
-        home_pos = f.home_team.league_position or 8
-        away_pos = f.away_team.league_position or 8
+        # home difficulty = difficulty faced by home team = strength of away_team
+        if f.home_difficulty_override is not None:
+            home_diff = f.home_difficulty_override
+        elif f.away_team.user_strength is not None:
+            home_diff = f.away_team.user_strength
+        else:
+            home_diff = get_difficulty_from_position(f.away_team.league_position or 8, total_teams)
+
+        # away difficulty = difficulty faced by away team = strength of home_team
+        if f.away_difficulty_override is not None:
+            away_diff = f.away_difficulty_override
+        elif f.home_team.user_strength is not None:
+            away_diff = f.home_team.user_strength
+        else:
+            away_diff = get_difficulty_from_position(f.home_team.league_position or 8, total_teams)
+
         result.append(
             {
                 "id": f.id,
@@ -68,10 +88,12 @@ def list_fixtures(gw_from: Optional[int] = None, gw_to: Optional[int] = None, db
                 "away_team": {"id": f.away_team_id, "name": f.away_team.name, "short": f.away_team.short_name},
                 "kickoff_time": f.kickoff_time,
                 "finished": f.finished,
-                # difficulty from the home team's perspective (home team faces away_team)
-                "home_difficulty": get_difficulty(away_pos, total_teams),
-                # difficulty from the away team's perspective
-                "away_difficulty": get_difficulty(home_pos, total_teams),
+                "home_difficulty": home_diff,
+                "away_difficulty": away_diff,
+                "home_difficulty_override": f.home_difficulty_override,
+                "away_difficulty_override": f.away_difficulty_override,
+                "high_scoring": f.high_scoring,
+                "clean_sheet_likely": f.clean_sheet_likely,
             }
         )
     return result
@@ -83,7 +105,7 @@ def fixture_grid(gw_from: Optional[int] = None, gw_to: Optional[int] = None, db:
     Return a grid structure: teams × gameweeks with opponent + difficulty per cell.
     Used by the FixtureGrid frontend component.
     """
-    teams = db.query(Team).order_by(Team.league_position).all()
+    teams = active_teams_query(db).order_by(Team.league_position).all()
     total_teams = get_total_teams(db)
 
     gw_query = db.query(Gameweek).filter(Gameweek.finished == False).order_by(Gameweek.id)
@@ -116,7 +138,7 @@ def fixture_grid(gw_from: Optional[int] = None, gw_to: Optional[int] = None, db:
         for gw in gameweeks:
             fix = get_fixture_for_team_gw(db, team.id, gw.id)
             if fix:
-                difficulty_sum += {"easy": 1, "medium": 2, "hard": 3}.get(fix["difficulty"], 2)
+                difficulty_sum += fix["difficulty"]
                 count += 1
             row["fixtures"].append(
                 {
@@ -126,6 +148,8 @@ def fixture_grid(gw_from: Optional[int] = None, gw_to: Optional[int] = None, db:
                     "opponent_id": fix["opponent_id"] if fix else None,
                     "is_home": fix["is_home"] if fix else None,
                     "difficulty": fix["difficulty"] if fix else None,
+                    "high_scoring": fix["high_scoring"] if fix else False,
+                    "clean_sheet_likely": fix["clean_sheet_likely"] if fix else False,
                 }
             )
         row["avg_difficulty"] = round(difficulty_sum / count, 2) if count else None
@@ -138,17 +162,67 @@ def fixture_grid(gw_from: Optional[int] = None, gw_to: Optional[int] = None, db:
 
 @app.get("/teams")
 def list_teams(db: Session = Depends(get_db)):
-    teams = db.query(Team).order_by(Team.name).all()
+    teams = active_teams_query(db).order_by(Team.league_position).all()
     return [
         {
             "id": t.id,
             "name": t.name,
             "short_name": t.short_name,
-            "strength": t.strength,
             "league_position": t.league_position,
+            "user_strength": t.user_strength,
         }
         for t in teams
     ]
+
+
+class TeamStrengthUpdate(BaseModel):
+    strength: int  # 1-5
+
+
+@app.put("/teams/{team_id}/strength")
+def set_team_strength(team_id: int, body: TeamStrengthUpdate, db: Session = Depends(get_db)):
+    if body.strength not in range(1, 6):
+        raise HTTPException(422, "strength must be 1-5")
+    team = db.get(Team, team_id)
+    if not team:
+        raise HTTPException(404, "Team not found")
+    team.user_strength = body.strength
+    db.commit()
+    return {"id": team_id, "user_strength": team.user_strength}
+
+
+class FixtureRatingUpdate(BaseModel):
+    home_rating: Optional[int] = None
+    away_rating: Optional[int] = None
+    high_scoring: Optional[bool] = None
+    clean_sheet_likely: Optional[bool] = None
+
+
+@app.put("/fixtures/{fixture_id}/rating")
+def set_fixture_rating(fixture_id: int, body: FixtureRatingUpdate, db: Session = Depends(get_db)):
+    for val in [body.home_rating, body.away_rating]:
+        if val is not None and val not in range(1, 6):
+            raise HTTPException(422, "rating must be 1-5 or null")
+    fixture = db.get(Fixture, fixture_id)
+    if not fixture:
+        raise HTTPException(404, "Fixture not found")
+    set_fields = body.model_fields_set
+    if "home_rating" in set_fields:
+        fixture.home_difficulty_override = body.home_rating
+    if "away_rating" in set_fields:
+        fixture.away_difficulty_override = body.away_rating
+    if "high_scoring" in set_fields:
+        fixture.high_scoring = body.high_scoring
+    if "clean_sheet_likely" in set_fields:
+        fixture.clean_sheet_likely = body.clean_sheet_likely
+    db.commit()
+    return {
+        "id": fixture_id,
+        "home_difficulty_override": fixture.home_difficulty_override,
+        "away_difficulty_override": fixture.away_difficulty_override,
+        "high_scoring": fixture.high_scoring,
+        "clean_sheet_likely": fixture.clean_sheet_likely,
+    }
 
 
 # ── Players ───────────────────────────────────────────────────────────────────

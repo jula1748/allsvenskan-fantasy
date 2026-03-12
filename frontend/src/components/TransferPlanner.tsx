@@ -1,14 +1,23 @@
 import { useState, useEffect } from "react";
 import { api, type Player, type Plan, type PlanDetail, type Transfer, type SimulatedGW } from "../api/client";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
+import { PlayerCombobox } from "./PlayerCombobox";
 
-const DIFFICULTY_COLORS = {
-  easy: { bg: "#1a7f4b", text: "#fff" },
-  medium: { bg: "#e0a800", text: "#000" },
-  hard: { bg: "#c0392b", text: "#fff" },
+const DIFFICULTY_COLORS: Record<number, { bg: string; text: string }> = {
+  1: { bg: "#1a7f4b", text: "#fff" },
+  2: { bg: "#5a9e2f", text: "#fff" },
+  3: { bg: "#e0a800", text: "#000" },
+  4: { bg: "#d96b00", text: "#fff" },
+  5: { bg: "#c0392b", text: "#fff" },
 };
 
 function FixturePill({ fix }: { fix: SimulatedGW["squad"][0]["fixture"] | null }) {
-  if (!fix) return <span style={{ color: "#555" }}>—</span>;
+  if (!fix) return <span className="text-muted-foreground">—</span>;
   const c = DIFFICULTY_COLORS[fix.difficulty] ?? { bg: "#333", text: "#aaa" };
   return (
     <span
@@ -22,6 +31,8 @@ function FixturePill({ fix }: { fix: SimulatedGW["squad"][0]["fixture"] | null }
       }}
     >
       {fix.is_home ? "vs" : "@"} {fix.opponent}
+      {fix.high_scoring && <span style={{ marginLeft: 3 }}>⚽</span>}
+      {fix.clean_sheet_likely && <span style={{ marginLeft: 3 }}>🛡</span>}
     </span>
   );
 }
@@ -36,28 +47,21 @@ function GWSquadState({ state }: { state: SimulatedGW }) {
   const order = ["GK", "DEF", "MID", "FWD"];
 
   return (
-    <div style={{ marginBottom: 12 }}>
-      <h4 style={{ margin: "8px 0 4px", color: "#7ec8e3" }}>GW {state.gw}</h4>
+    <div className="mb-3">
+      <h4 className="text-primary font-semibold mt-2 mb-1">GW {state.gw}</h4>
       {order.map((pos) =>
         byPos[pos] ? (
-          <div key={pos} style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 4 }}>
+          <div key={pos} className="flex flex-wrap gap-1.5 mb-1">
             {byPos[pos].map((p) => (
               <div
                 key={p.id}
-                style={{
-                  background: "#2a2a2a",
-                  border: "1px solid #444",
-                  borderRadius: 4,
-                  padding: "4px 8px",
-                  fontSize: "0.8rem",
-                  minWidth: 100,
-                }}
+                className="bg-card border border-border rounded p-2 text-sm min-w-[100px]"
               >
-                <div style={{ fontWeight: 600 }}>{p.name}</div>
-                <div style={{ color: "#888", fontSize: "0.7rem" }}>
+                <div className="font-semibold">{p.name}</div>
+                <div className="text-muted-foreground text-xs">
                   {pos} · {p.team_short} · {p.cost ? `${(p.cost / 10).toFixed(1)}M` : "?"}
                 </div>
-                <div style={{ marginTop: 2 }}>
+                <div className="mt-0.5">
                   <FixturePill fix={p.fixture} />
                 </div>
               </div>
@@ -83,44 +87,35 @@ function TransferRow({
   onDelete: () => void;
 }) {
   return (
-    <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6 }}>
-      <span style={{ minWidth: 40, color: "#aaa", fontSize: "0.85rem" }}>GW</span>
-      <input
+    <div className="flex gap-2 items-center mb-1.5">
+      <span className="text-muted-foreground text-sm w-8">GW</span>
+      <Input
         type="number"
         value={transfer.gw || ""}
         onChange={(e) => onChange({ ...transfer, gw: Number(e.target.value) })}
-        style={{ width: 56, padding: "2px 4px" }}
+        className="w-14 h-8 text-sm"
         placeholder="GW"
       />
-      <span style={{ color: "#888" }}>sell</span>
-      <select
-        value={transfer.sell_id ?? ""}
-        onChange={(e) => onChange({ ...transfer, sell_id: e.target.value ? Number(e.target.value) : null })}
-        style={{ flex: 1, padding: "2px 4px" }}
+      <span className="text-muted-foreground text-sm">sell</span>
+      <PlayerCombobox
+        players={players}
+        value={transfer.sell_id}
+        onChange={(id) => onChange({ ...transfer, sell_id: id })}
+      />
+      <span className="text-muted-foreground text-sm">buy</span>
+      <PlayerCombobox
+        players={players}
+        value={transfer.buy_id}
+        onChange={(id) => onChange({ ...transfer, buy_id: id })}
+      />
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={onDelete}
+        className="text-destructive hover:text-destructive h-8 w-8"
       >
-        <option value="">— select player —</option>
-        {players.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name} ({p.team_short}, {p.position}, {p.cost_display})
-          </option>
-        ))}
-      </select>
-      <span style={{ color: "#888" }}>buy</span>
-      <select
-        value={transfer.buy_id ?? ""}
-        onChange={(e) => onChange({ ...transfer, buy_id: e.target.value ? Number(e.target.value) : null })}
-        style={{ flex: 1, padding: "2px 4px" }}
-      >
-        <option value="">— select player —</option>
-        {players.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name} ({p.team_short}, {p.position}, {p.cost_display})
-          </option>
-        ))}
-      </select>
-      <button onClick={onDelete} style={{ color: "#e74c3c", background: "none", border: "1px solid #e74c3c", borderRadius: 3, cursor: "pointer", padding: "2px 6px" }}>
         ✕
-      </button>
+      </Button>
     </div>
   );
 }
@@ -247,85 +242,79 @@ export function TransferPlanner() {
   const squadPlayers = players.filter((p) => squadPlayerIds.has(p.id));
 
   return (
-    <div style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
+    <div className="flex gap-6 flex-wrap">
       {/* Left panel: plan list */}
-      <div style={{ minWidth: 200, maxWidth: 260 }}>
-        <h2 style={{ marginBottom: 12 }}>Plans</h2>
+      <div className="min-w-[200px] max-w-[260px]">
+        <h2 className="text-lg font-semibold mb-3">Plans</h2>
 
-        <div style={{ marginBottom: 16 }}>
-          <input
+        <div className="mb-4">
+          <Input
             value={newPlanName}
             onChange={(e) => setNewPlanName(e.target.value)}
             placeholder="New plan name"
-            style={{ padding: "4px 8px", width: "100%", marginBottom: 6 }}
+            className="mb-1.5 h-8 text-sm"
             onKeyDown={(e) => e.key === "Enter" && createPlan()}
           />
-          <button onClick={createPlan} style={{ width: "100%" }}>+ Create plan</button>
+          <Button size="sm" onClick={createPlan} className="w-full">+ Create plan</Button>
         </div>
 
         {plans.map((p) => (
-          <div
+          <Card
             key={p.id}
-            style={{
-              padding: "6px 10px",
-              marginBottom: 4,
-              background: selectedPlan?.id === p.id ? "#2a4a6a" : "#2a2a2a",
-              borderRadius: 4,
-              cursor: "pointer",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-            }}
             onClick={() => loadPlan(p.id)}
+            className={cn(
+              "mb-1 cursor-pointer",
+              selectedPlan?.id === p.id && "border-primary bg-primary/10"
+            )}
           >
-            <span>{p.name}</span>
-            <button
-              onClick={(e) => { e.stopPropagation(); deletePlan(p.id); }}
-              style={{ background: "none", border: "none", color: "#e74c3c", cursor: "pointer" }}
-            >
-              ✕
-            </button>
-          </div>
+            <CardContent className="p-2 flex justify-between items-center">
+              <span className="text-sm">{p.name}</span>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={(e) => { e.stopPropagation(); deletePlan(p.id); }}
+                className="text-destructive hover:text-destructive h-6 w-6"
+              >
+                ✕
+              </Button>
+            </CardContent>
+          </Card>
         ))}
       </div>
 
       {/* Right panel: plan editor */}
-      <div style={{ flex: 1, minWidth: 400 }}>
-        {!selectedPlan && <p style={{ color: "#888" }}>Select or create a plan to get started.</p>}
+      <div className="flex-1 min-w-[400px]">
+        {!selectedPlan && <p className="text-muted-foreground">Select or create a plan to get started.</p>}
 
         {selectedPlan && (
           <>
-            <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16 }}>
-              <h2 style={{ margin: 0 }}>{selectedPlan.name}</h2>
-              <button onClick={savePlan} disabled={!dirty} style={{ opacity: dirty ? 1 : 0.4 }}>
-                Save
-              </button>
-              <button onClick={simulate} disabled={loading}>
+            <div className="flex items-center gap-3 mb-4">
+              <h2 className="text-lg font-semibold m-0">{selectedPlan.name}</h2>
+              <Button size="sm" onClick={savePlan} disabled={!dirty}>Save</Button>
+              <Button size="sm" variant="outline" onClick={simulate} disabled={loading}>
                 {loading ? "Running..." : "Simulate"}
-              </button>
-              {dirty && <span style={{ color: "#e0a800", fontSize: "0.8rem" }}>Unsaved changes</span>}
+              </Button>
+              {dirty && <span className="text-yellow-500 text-xs">Unsaved changes</span>}
             </div>
 
-            {error && <p style={{ color: "#e74c3c" }}>Error: {error}</p>}
+            {error && <p className="text-destructive text-sm mb-3">Error: {error}</p>}
 
             {/* Starting squad */}
-            <section style={{ marginBottom: 20 }}>
-              <h3>Starting Squad ({selectedPlan.starting_squad.length} players)</h3>
-              <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}>
-                <input
+            <section className="mb-5">
+              <h3 className="font-semibold mb-2">Starting Squad ({selectedPlan.starting_squad.length} players)</h3>
+              <div className="flex gap-2 items-center mb-2">
+                <Input
                   value={entryId}
                   onChange={(e) => setEntryId(e.target.value)}
                   placeholder="Entry ID (from fantasy URL)"
-                  style={{ flex: 1, padding: "4px 8px" }}
+                  className="flex-1 h-8 text-sm"
                 />
-                <button onClick={loadSquadFromApi} disabled={!entryId || squadLoading}>
+                <Button size="sm" onClick={loadSquadFromApi} disabled={!entryId || squadLoading}>
                   {squadLoading ? "Loading..." : "Load from API"}
-                </button>
+                </Button>
               </div>
-              <div style={{ color: "#888", fontSize: "0.8rem", marginBottom: 8 }}>
-                Player IDs (edit directly):{" "}
-              </div>
-              <textarea
+              <p className="text-muted-foreground text-xs mb-1.5">Player IDs (edit directly):</p>
+              <Textarea
                 value={selectedPlan.starting_squad.join(", ")}
                 onChange={(e) => {
                   const ids = e.target.value
@@ -335,26 +324,23 @@ export function TransferPlanner() {
                   setSelectedPlan({ ...selectedPlan, starting_squad: ids });
                   setDirty(true);
                 }}
-                style={{ width: "100%", minHeight: 60, padding: "6px 8px", fontFamily: "monospace", fontSize: "0.8rem" }}
+                className="font-mono text-xs min-h-[60px]"
                 placeholder="Comma-separated player IDs"
               />
               {squadPlayers.length > 0 && (
-                <div style={{ marginTop: 8, display: "flex", flexWrap: "wrap", gap: 4 }}>
+                <div className="mt-2 flex flex-wrap gap-1">
                   {squadPlayers.map((p) => (
-                    <span
-                      key={p.id}
-                      style={{ background: "#2a2a2a", border: "1px solid #444", borderRadius: 3, padding: "2px 6px", fontSize: "0.75rem" }}
-                    >
-                      {p.name} <span style={{ color: "#888" }}>({p.team_short}/{p.position})</span>
-                    </span>
+                    <Badge key={p.id} variant="secondary">
+                      {p.name} <span className="opacity-60 ml-1">({p.team_short}/{p.position})</span>
+                    </Badge>
                   ))}
                 </div>
               )}
             </section>
 
             {/* Transfers */}
-            <section style={{ marginBottom: 20 }}>
-              <h3>Transfers</h3>
+            <section className="mb-5">
+              <h3 className="font-semibold mb-2">Transfers</h3>
               {selectedPlan.transfers.map((t, i) => (
                 <TransferRow
                   key={i}
@@ -364,13 +350,13 @@ export function TransferPlanner() {
                   onDelete={() => removeTransfer(i)}
                 />
               ))}
-              <button onClick={addTransfer} style={{ marginTop: 4 }}>+ Add transfer</button>
+              <Button size="sm" variant="outline" onClick={addTransfer} className="mt-1">+ Add transfer</Button>
             </section>
 
             {/* Simulation results */}
             {simulation && (
               <section>
-                <h3>Simulated Squad States</h3>
+                <h3 className="font-semibold mb-2">Simulated Squad States</h3>
                 {simulation.map((state) => (
                   <GWSquadState key={state.gw} state={state} />
                 ))}

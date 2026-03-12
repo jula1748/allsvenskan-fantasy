@@ -31,7 +31,8 @@ async function del(path: string): Promise<void> {
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
 }
 
-export type Difficulty = "easy" | "medium" | "hard";
+export type Difficulty = 1 | 2 | 3 | 4 | 5;
+export type DifficultyOverride = Difficulty | null;
 
 export interface FixtureCell {
   gw: number;
@@ -40,6 +41,8 @@ export interface FixtureCell {
   opponent_id: number | null;
   is_home: boolean | null;
   difficulty: Difficulty | null;
+  high_scoring: boolean;
+  clean_sheet_likely: boolean;
 }
 
 export interface TeamRow {
@@ -56,6 +59,27 @@ export interface FixtureGrid {
   teams: TeamRow[];
 }
 
+export interface TeamListing {
+  id: number;
+  name: string;
+  short_name: string;
+  league_position: number | null;
+  user_strength: number | null;
+}
+
+export interface FixtureListing {
+  id: number;
+  gw: number;
+  home_team: { id: number; name: string; short: string };
+  away_team: { id: number; name: string; short: string };
+  home_difficulty: Difficulty;
+  away_difficulty: Difficulty;
+  home_difficulty_override: DifficultyOverride;
+  away_difficulty_override: DifficultyOverride;
+  high_scoring: boolean;
+  clean_sheet_likely: boolean;
+}
+
 export interface Player {
   id: number;
   name: string;
@@ -68,6 +92,7 @@ export interface Player {
   cost_display: string;
   total_points: number;
   form: string;
+  points_per_game: string;
   selected_by_percent: string;
   status: string;
 }
@@ -85,6 +110,8 @@ export interface SquadPlayer {
     opponent: string;
     is_home: boolean;
     difficulty: Difficulty;
+    high_scoring: boolean;
+    clean_sheet_likely: boolean;
   } | null;
 }
 
@@ -118,6 +145,8 @@ export interface SimulatedGW {
       opponent: string;
       is_home: boolean;
       difficulty: Difficulty;
+      high_scoring: boolean;
+      clean_sheet_likely: boolean;
     } | null;
   }[];
 }
@@ -130,6 +159,25 @@ export const api = {
     const qs = params.toString();
     return get<FixtureGrid>(`/fixture-grid${qs ? "?" + qs : ""}`);
   },
+  getTeams: () => get<TeamListing[]>("/teams"),
+  setTeamStrength: (id: number, strength: number) =>
+    put<{ id: number; user_strength: number }>(`/teams/${id}/strength`, { strength }),
+  getFixtures: (gwFrom?: number, gwTo?: number) => {
+    const params = new URLSearchParams();
+    if (gwFrom) params.set("gw_from", String(gwFrom));
+    if (gwTo) params.set("gw_to", String(gwTo));
+    const qs = params.toString();
+    return get<FixtureListing[]>(`/fixtures${qs ? "?" + qs : ""}`);
+  },
+  setFixtureRating: (
+    id: number,
+    payload: {
+      home_rating?: number | null;
+      away_rating?: number | null;
+      high_scoring?: boolean;
+      clean_sheet_likely?: boolean;
+    }
+  ) => put<{ id: number }>(`/fixtures/${id}/rating`, payload),
   getPlayers: (teamId?: number, position?: number) => {
     const params = new URLSearchParams();
     if (teamId) params.set("team_id", String(teamId));

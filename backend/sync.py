@@ -40,7 +40,8 @@ def sync_bootstrap(db: Session, data: dict):
         team = db.get(Team, t["id"]) or Team(id=t["id"])
         team.name = t["name"]
         team.short_name = t.get("short_name", "")
-        team.strength = t.get("strength", 3)
+        team.strength = t.get("strength")
+        team.league_position = t.get("position") or None  # 0 means unset
         db.merge(team)
 
     # Gameweeks
@@ -129,7 +130,6 @@ def main():
             fixtures = fetch_json(client, "fixtures/")
             sync_fixtures(db, fixtures)
 
-        compute_league_positions(db)
         print("\nSync complete.")
 
         if args.entry_id:
